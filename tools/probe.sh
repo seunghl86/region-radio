@@ -1,39 +1,42 @@
 #!/bin/bash
-# 방송 주소별 실제 음질(코덱·비트레이트)을 재는 점검용 스크립트
-sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1
+# 방송사별 다시듣기(팟캐스트) 자료가 열려 있는지 조사하는 점검용 스크립트
 UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36"
-m(){ # 이름, 주소, 리퍼러
-  local n="$1" u="$2" r="$3"
-  [ -z "$u" ] && { echo "## $n : 주소 없음"; return; }
-  rm -f /tmp/o.mka
-  local info=$(timeout 40 ffprobe -v error -user_agent "$UA" ${r:+-referer "$r"} -select_streams a -show_entries stream=codec_name,profile,sample_rate,channels,bit_rate -of csv=p=0 "$u" 2>&1 | tr '\n' ' ' | cut -c1-200)
-  timeout 60 ffmpeg -v error -user_agent "$UA" ${r:+-referer "$r"} -t 15 -i "$u" -vn -map 0:a:0 -c:a copy -f matroska /tmp/o.mka 2>/dev/null
-  local sz=$(stat -c %s /tmp/o.mka 2>/dev/null || echo 0)
-  echo "## $n : [$info] 실측 $((sz*8/15/1000))kbps"
-}
-g(){ curl -sS -m 20 -A "$UA" ${2:+-e "$2"} "$1"; }
-for c in 21 22 25; do
-  J=$(g "https://cfpwwwapi.kbs.co.kr/api/v1/landing/live/channel_code/$c" "https://onair.kbs.co.kr/")
-  echo "$J" | python3 -c "
-import sys,json
-for i,it in enumerate(json.load(sys.stdin).get('channel_item',[])): print('KBS$c item',i,it.get('media_type'),it.get('bitrate'),it.get('channel_id'),it.get('service_url','').split('?')[0])"
-  n=$(echo "$J" | python3 -c "import sys,json;print(len(json.load(sys.stdin).get('channel_item',[])))")
-  for i in $(seq 0 $((n-1))); do U=$(echo "$J" | python3 -c "import sys,json;print(json.load(sys.stdin)['channel_item'][$i]['service_url'])"); m "KBS$c-$i" "$U" "https://onair.kbs.co.kr/"; done
-done
-for ch in sfm mfm; do for ag in webapp android ios pc; do
-  U=$(g "https://sminiplay.imbc.com/aacplay.ashx?agent=$ag&channel=$ch" "http://mini.imbc.com/" | tr -d '"\r\n'); echo "MBC $ch $ag -> ${U%%\?*}"; case "$U" in http*) m "MBC-$ch-$ag" "$U" "http://mini.imbc.com/";; esac
+g(){ curl -sS -L -m 25 -A "$UA" ${2:+-e "$2"} "$1"; }
+D=$(TZ=Asia/Seoul date +%Y%m%d)
+echo "=== MBC programs"
+g "https://miniunit.imbc.com/Schedule?rtype=json" "http://mini.imbc.com/" > /tmp/mbc.json
+python3 - <<'P'
+import json
+d=json.load(open('/tmp/mbc.json'))['Programs']
+seen={}
+for p in d:
+    if p['Channel'] in('STFM','FM4U'): seen[(p['Channel'],p['ProgramTitle'])]=(p['BroadCastID'],p.get('PodCastURL'),p.get('HomePageUrl'))
+print(len(seen),'programs; with PodCastURL:',sum(1 for v in seen.values() if v[1]))
+for k,v in list(seen.items())[:60]: print(k[0],k[1],'|',v[0],'|',v[1])
+open('/tmp/mbcids','w').write('\n'.join(v[0] for v in list(seen.values())[:4]))
+P
+for id in $(cat /tmp/mbcids); do for u in "https://minicast.imbc.com/PodCast/pod.aspx?code=$id" "http://minicast.imbc.com/PodCast/pod.aspx?code=$id"; do
+  R=$(g "$u"); echo "--- $u : $(echo "$R" | wc -c) bytes, enclosures $(echo "$R" | grep -o '<enclosure' | wc -l)"; echo "$R" | head -c 500 | tr '\n' ' '; echo; echo "$R" | grep -o '<enclosure[^>]*>' | head -2
 done; done
-for p in powerpc/powerfm powerfm/powerfm lovepc/lovefm lovefm/lovefm; do
-  U=$(g "https://apis.sbs.co.kr/play-api/1.0/livestream/$p?protocol=hls&ssl=Y" "https://www.sbs.co.kr/" | tr -d '"\r\n'); echo "SBS $p -> ${U%%\?*}"; case "$U" in http*) m "SBS-$p" "$U" "https://www.sbs.co.kr/";; esac
+echo "=== SBS power schedule fields"
+g "https://static.cloud.sbs.co.kr/schedule/${D:0:4}/$((10#${D:4:2}))/$((10#${D:6:2}))/Power.json" > /tmp/sbs.json
+python3 - <<'P'
+import json
+for p in json.load(open('/tmp/sbs.json')): print(p['title'],'|',p.get('programcode'),'|',p.get('programId'),'|',p.get('vod_url'),'|',p.get('homepage_url'))
+P
+for u in "https://programs.sbs.co.kr/radio/cultwoshow/aods/58279" "https://programs.sbs.co.kr/radio/cultwoshow/main" "https://static.apis.sbs.co.kr/program-api/1.0/menu/cultwoshow" "https://wizard2.sbs.co.kr/w3/podcast/V0000328482.xml" "https://static.apis.sbs.co.kr/play-api/1.0/onair/channel/S07"; do
+  R=$(g "$u" "https://www.sbs.co.kr/"); echo "--- $u : $(echo "$R" | wc -c) bytes"; echo "$R" | head -c 700 | tr '\n' ' '; echo
+  echo "$R" | grep -oE 'https?://[A-Za-z0-9./_?=&%-]*(api|podcast|rss|\.mp3|\.m4a|\.xml)[A-Za-z0-9./_?=&%-]*' | sort -u | head -15
 done
-m TBS "https://cdnfm.tbs.seoul.kr/tbs/_definst_/tbs_fm_web_360.smil/playlist.m3u8"
-m EBS "https://ebsonair.ebs.co.kr/fmradiofamilypc/familypc1m/playlist.m3u8"
-m JAZZ-swiss-aac "https://stream.srg-ssr.ch/m/rsj/aacp_96"
-m JAZZ-swiss-mp3 "https://stream.srg-ssr.ch/m/rsj/mp3_128"
-m JAZZ-fip-hifi "https://icecast.radiofrance.fr/fipjazz-hifi.aac"
-m JAZZ-fip-mid "https://icecast.radiofrance.fr/fipjazz-midfi.mp3"
-m JAZZ-jazz24 "https://live.amperwave.net/direct/ppm-jazz24aac256-ibc1"
-m JAZZ-kcsm "https://ice5.securenetsystems.net/KCSM"
-m JAZZ-soma "https://ice1.somafm.com/sonicuniverse-256-mp3"
-m JAZZ-wbgo "https://wbgo.streamguys1.com/wbgo128"
-m JAZZ-tsf "https://tsfjazz.ice.infomaniak.ch/tsfjazz-high.mp3"
+echo "=== KBS schedule item fields"
+g "https://static.api.kbs.co.kr/mediafactory/v1/schedule/weekly?rtype=json&local_station_code=00&channel_code=25&program_planned_date_from=$D&program_planned_date_to=$D" > /tmp/kbs.json
+python3 - <<'P'
+import json
+s=json.load(open('/tmp/kbs.json'))[0]['schedules']
+print({k:v for k,v in s[3].items() if v and ('url' in k or 'code' in k or 'id' in k or 'http' in str(v))})
+for p in s[:25]: print(p['program_title'],'|',p['program_code'],'|',p.get('homepage_url'),'|',p.get('podcast_url') , '|', p.get('program_id'))
+P
+for u in "https://program.kbs.co.kr/2fm/radio/gayo/pc/index.html" "https://static.api.kbs.co.kr/mediafactory/v1/contents/podcast?rtype=json&channel_code=25" "https://pod.kbs.co.kr/" "https://static.api.kbs.co.kr/mediafactory/v1/podcast/list?rtype=json" "https://kong.kbs.co.kr/"; do
+  R=$(g "$u" "https://www.kbs.co.kr/"); echo "--- $u : $(echo "$R" | wc -c) bytes"; echo "$R" | head -c 500 | tr '\n' ' '; echo
+  echo "$R" | grep -oE 'https?://[A-Za-z0-9./_?=&%-]*(api|podcast|rss|\.mp3|\.m4a|\.xml)[A-Za-z0-9./_?=&%-]*' | sort -u | head -15
+done
