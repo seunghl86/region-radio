@@ -23,6 +23,11 @@ jobs:
           gradle-version: "8.7"
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk region-radio.apk
+      # 설치 파일의 서명과 내용을 검사해 기록에 남긴다
+      - run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --verbose --print-certs region-radio.apk | head -12
+          $BT/aapt dump badging region-radio.apk | head -4
       - uses: actions/upload-artifact@v4
         with:
           name: region-radio-apk
