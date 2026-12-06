@@ -16,7 +16,8 @@ data class Channel(
     val name: String,
     val kind: String,
     val streamType: String, // kbs, mbc, sbs, direct, none
-    val streamArg: String
+    val streamArg: String,
+    val internet: Boolean = false // FM 주파수 없이 인터넷으로만 듣는 방송
 ) {
     val hasStream: Boolean get() = streamType != "none"
 }
@@ -37,6 +38,8 @@ object Catalog {
         private set
     var regions: List<Region> = emptyList()
         private set
+    var internet: List<Channel> = emptyList()
+        private set
 
     @Synchronized
     fun load(ctx: Context) {
@@ -49,7 +52,8 @@ object Catalog {
             val o = chArr.getJSONObject(i)
             val c = Channel(
                 o.getString("key"), o.getString("name"), o.getString("kind"),
-                o.getString("streamType"), o.getString("streamArg")
+                o.getString("streamType"), o.getString("streamArg"),
+                o.optBoolean("internet", false)
             )
             chMap[c.key] = c
         }
@@ -66,6 +70,7 @@ object Catalog {
             rList.add(Region(o.getString("id"), o.getString("name"), o.getDouble("lat"), o.getDouble("lon"), sts))
         }
         channels = chMap
+        internet = chMap.values.filter { it.internet }
         regions = rList
     }
 

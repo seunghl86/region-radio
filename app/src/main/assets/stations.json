@@ -90,6 +90,38 @@
    "kind": "음악·예능",
    "streamType": "none",
    "streamArg": ""
+  },
+  {
+   "key": "jz_fip",
+   "name": "FIP Jazz (프랑스)",
+   "kind": "재즈",
+   "streamType": "direct",
+   "streamArg": "https://icecast.radiofrance.fr/fipjazz-hifi.aac",
+   "internet": true
+  },
+  {
+   "key": "jz_swiss",
+   "name": "Radio Swiss Jazz (스위스)",
+   "kind": "재즈",
+   "streamType": "direct",
+   "streamArg": "https://stream.srg-ssr.ch/m/rsj/mp3_128",
+   "internet": true
+  },
+  {
+   "key": "jz_tsf",
+   "name": "TSF Jazz (프랑스)",
+   "kind": "재즈",
+   "streamType": "direct",
+   "streamArg": "https://tsfjazz.ice.infomaniak.ch/tsfjazz-high.mp3",
+   "internet": true
+  },
+  {
+   "key": "jz_soma",
+   "name": "SomaFM Sonic Universe (미국)",
+   "kind": "재즈",
+   "streamType": "direct",
+   "streamArg": "https://ice1.somafm.com/sonicuniverse-256-mp3",
+   "internet": true
   }
  ],
  "regions": [

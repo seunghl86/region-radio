@@ -107,7 +107,7 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
     /** 지역이 바뀌면 목록을 새로 알리고, 듣고 있는 방송의 표시 주파수를 새 지역 것으로 바꾼다. */
     override fun onRegionChanged() {
         main.post {
-            session.notifyChildrenChanged(ROOT_ID, playableStations().size, null)
+            session.notifyChildrenChanged(ROOT_ID, playableStations().size + Catalog.internet.size, null)
             refreshCurrent()
         }
     }
@@ -157,6 +157,8 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
         val title = if (st != null) Catalog.stationName(st) else ch.name
         val sub = if (st != null) {
             r.name + " · FM " + Catalog.freqText(st.freq) + "MHz"
+        } else if (ch.internet) {
+            "인터넷 방송 · " + ch.kind
         } else {
             r.name + "에서는 FM 주파수 없음"
         }
@@ -218,7 +220,8 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
             pageSize: Int,
             params: LibraryParams?
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-            val items = playableStations().mapNotNull { st -> Catalog.channels[st.ch]?.let { browseItem(it) } }
+            val items = playableStations().mapNotNull { st -> Catalog.channels[st.ch]?.let { browseItem(it) } } +
+                Catalog.internet.map { browseItem(it) }
             return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(items), params))
         }
 

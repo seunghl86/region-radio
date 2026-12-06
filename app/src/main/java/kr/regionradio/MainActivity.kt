@@ -186,7 +186,7 @@ class MainActivity : Activity(), RadioState.Listener {
 
         val foot = TextView(this)
         foot.textSize = 12f
-        foot.text = "버전 0.3 · 소리는 방송사 인터넷 실시간 방송으로 나옵니다. 지역 민영방송은 인터넷 재생 시 서울 본방송으로 나올 수 있습니다. " +
+        foot.text = "버전 0.4 · 소리는 방송사 인터넷 실시간 방송으로 나옵니다. 지역 민영방송은 인터넷 재생 시 서울 본방송으로 나올 수 있습니다. " +
             "'주파수만' 표시된 방송은 차량 라디오에서 그 주파수로 맞춰 들으세요."
         root.addView(foot, lp(top = 16))
 
@@ -216,7 +216,7 @@ class MainActivity : Activity(), RadioState.Listener {
         } else {
             val playing = c?.isPlaying == true
             nowText.text = (if (curSt != null) Catalog.stationName(curSt) else curCh.name) + if (playing) " · 재생 중" else " · 멈춤"
-            freqText.text = if (curSt != null) Catalog.freqText(curSt.freq) else "--.-"
+            freqText.text = if (curSt != null) Catalog.freqText(curSt.freq) else if (curCh.internet) "인터넷" else "--.-"
             val p = Schedule.current(curCh.key)
             progText.text = if (p != null) "지금: " + p.title + " (" + Schedule.hm(p.start) + "~" + Schedule.hm(p.end) + ")" else ""
         }
@@ -249,6 +249,24 @@ class MainActivity : Activity(), RadioState.Listener {
                 row.addView(s, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
             listBox.addView(row, lp(top = 4))
+        }
+
+        if (Catalog.internet.isNotEmpty()) {
+            val head = TextView(this)
+            head.textSize = 14f
+            head.setTypeface(Typeface.DEFAULT_BOLD)
+            head.text = "인터넷 재즈 방송 (해외, 지역과 무관)"
+            listBox.addView(head, lp(top = 20))
+            for (ch in Catalog.internet) {
+                val b = Button(this)
+                b.isAllCaps = false
+                b.textSize = 16f
+                b.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                b.text = ch.name
+                if (ch.key == curId) b.setTypeface(Typeface.DEFAULT_BOLD)
+                b.setOnClickListener { play(ch) }
+                listBox.addView(b, lp(top = 4))
+            }
         }
         loadSchedules()
     }
