@@ -15,6 +15,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -149,6 +150,27 @@ class MainActivity : Activity(), RadioState.Listener {
         stopButton.text = "재생 멈춤"
         stopButton.setOnClickListener { controller?.pause() }
         root.addView(stopButton, lp(top = 4))
+
+        val boostLabel = TextView(this)
+        boostLabel.textSize = 14f
+        root.addView(boostLabel, lp(top = 12))
+        val boostBar = SeekBar(this)
+        boostBar.max = RadioState.MAX_BOOST_DB
+        boostBar.progress = RadioState.boostDb
+        val showBoost = { db: Int ->
+            boostLabel.text = if (db == 0) "소리 키우기: 끔" else "소리 키우기: +" + db + "dB"
+        }
+        showBoost(RadioState.boostDb)
+        boostBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                showBoost(progress)
+                if (fromUser) RadioState.changeBoost(progress)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        root.addView(boostBar, lp(top = 4))
 
         listBox = LinearLayout(this)
         listBox.orientation = LinearLayout.VERTICAL

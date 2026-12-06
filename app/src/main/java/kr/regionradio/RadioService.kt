@@ -1,6 +1,7 @@
 package kr.regionradio
 
 import android.content.Intent
+import android.media.audiofx.LoudnessEnhancer
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.AudioAttributes
@@ -28,6 +29,7 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var retried = false
+    private var enhancer: LoudnessEnhancer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -44,6 +46,10 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
             .build()
 
         player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                attachEnhancer(audioSessionId)
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) retried = false
             }
@@ -67,6 +73,7 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
         session = MediaLibrarySession.Builder(this, player, LibraryCallback()).build()
         RadioState.addListener(this)
         RegionTracker.start(this)
+        attachEnhancer(player.audioSessionId)
         main.postDelayed(ticker, 300_000L)
     }
 
@@ -78,6 +85,7 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
 
     override fun onDestroy() {
         main.removeCallbacks(ticker)
+        releaseEnhancer()
         RadioState.removeListener(this)
         RegionTracker.stop()
         session.release()
@@ -92,6 +100,40 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
             session.notifyChildrenChanged(ROOT_ID, playableStations().size, null)
             refreshCurrent()
         }
+    }
+
+    override fun onBoostChanged() {
+        main.post { applyBoost() }
+    }
+
+    /** 방송 음량이 작아 소리를 키우는 효과를 재생 출력에 붙인다 */
+    private fun attachEnhancer(sessionId: Int) {
+        releaseEnhancer()
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET) return
+        try {
+            enhancer = LoudnessEnhancer(sessionId)
+            applyBoost()
+        } catch (e: Exception) {
+            enhancer = null // 기기가 지원하지 않으면 증폭 없이 재생
+        }
+    }
+
+    private fun applyBoost() {
+        val e = enhancer ?: return
+        try {
+            val db = RadioState.boostDb
+            e.setTargetGain(db * 100) // 단위: 밀리벨
+            e.enabled = db > 0
+        } catch (ex: Exception) {
+        }
+    }
+
+    private fun releaseEnhancer() {
+        try {
+            enhancer?.release()
+        } catch (e: Exception) {
+        }
+        enhancer = null
     }
 
     /** 듣고 있는 방송의 표시 정보(주파수, 프로그램 이름)를 지금 기준으로 고친다. 재생은 끊기지 않는다. */

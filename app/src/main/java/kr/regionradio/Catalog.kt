@@ -90,6 +90,7 @@ object Catalog {
 object RadioState {
     interface Listener {
         fun onRegionChanged()
+        fun onBoostChanged() {}
     }
 
     private val listeners = CopyOnWriteArrayList<Listener>()
@@ -100,12 +101,17 @@ object RadioState {
     var auto: Boolean = true
         private set
 
+    /** 음량 증폭(dB). 0이면 끔 */
+    var boostDb: Int = 6
+        private set
+
     @Synchronized
     fun init(ctx: Context) {
         if (prefs != null) return
         Catalog.load(ctx)
         val p = ctx.applicationContext.getSharedPreferences("radio", Context.MODE_PRIVATE)
         auto = p.getBoolean("auto", true)
+        boostDb = p.getInt("boostDb", 6).coerceIn(0, MAX_BOOST_DB)
         val saved = p.getString("region", "cheonan")
         region = Catalog.regions.firstOrNull { it.id == saved } ?: Catalog.regions[0]
         prefs = p
@@ -117,6 +123,16 @@ object RadioState {
 
     fun removeListener(l: Listener) {
         listeners.remove(l)
+    }
+
+    const val MAX_BOOST_DB = 15
+
+    fun changeBoost(db: Int) {
+        val v = db.coerceIn(0, MAX_BOOST_DB)
+        if (v == boostDb) return
+        boostDb = v
+        prefs?.edit()?.putInt("boostDb", v)?.apply()
+        for (l in listeners) l.onBoostChanged()
     }
 
     fun setAutoMode(v: Boolean) {
