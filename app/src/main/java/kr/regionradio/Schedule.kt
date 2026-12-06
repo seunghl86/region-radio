@@ -145,8 +145,9 @@ object Schedule {
             val o = arr.getJSONObject(i)
             val title = o.optString("title").trim()
             if (title.isEmpty()) continue
-            val pid = o.optString("programId").substringAfter('_', "")
-            val feed = if (pid.isNotBlank()) "https://wizard2.sbs.co.kr/w3/podcast/$pid.xml" else null
+            // 편성표의 번호는 팟캐스트 번호와 다른 프로그램이 있어, 프로그램 코드로 다시 찾는다(Podcast.load)
+            val code = o.optString("programcode").trim()
+            val feed = if (code.isNotEmpty()) Podcast.SBS_PREFIX + code else null
             out.add(Prog(hhmm(o.optString("start_time")), hhmm(o.optString("end_time")), title, feed))
         }
         return out.distinctBy { it.start }

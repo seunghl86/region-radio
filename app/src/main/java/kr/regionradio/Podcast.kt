@@ -13,6 +13,7 @@ data class Episode(val title: String, val date: String, val duration: String, va
  * 목록이 수천 편인 프로그램도 있어 앞쪽(최신) 일부만 읽고 끊는다.
  */
 object Podcast {
+    const val SBS_PREFIX = "sbs:"
     private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
     /** 네트워크 호출이므로 백그라운드 스레드에서 부른다. */
@@ -20,7 +21,18 @@ object Podcast {
         val out = ArrayList<Episode>()
         var conn: HttpURLConnection? = null
         try {
-            conn = URL(feed).openConnection() as HttpURLConnection
+            var address = feed
+            if (feed.startsWith(SBS_PREFIX)) {
+                // SBS: 프로그램 코드 → 프로그램 정보의 다시보기 번호 → 팟캐스트 목록 주소
+                val body = StreamResolver.get(
+                    "https://static.apis.sbs.co.kr/program-api/1.0/menu/" + feed.removePrefix(SBS_PREFIX),
+                    "https://www.sbs.co.kr/"
+                )
+                val vod = org.json.JSONObject(body).getJSONObject("program").optString("vodid").trim()
+                if (vod.isEmpty()) return out
+                address = "https://wizard2.sbs.co.kr/w3/podcast/$vod.xml"
+            }
+            conn = URL(address).openConnection() as HttpURLConnection
             conn.connectTimeout = 8000
             conn.readTimeout = 10000
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")

@@ -208,7 +208,7 @@ class MainActivity : Activity(), RadioState.Listener {
 
         val foot = TextView(this)
         foot.textSize = 12f
-        foot.text = "버전 0.5 · 소리는 방송사 인터넷 실시간 방송으로 나옵니다. 지역 민영방송은 인터넷 재생 시 서울 본방송으로 나올 수 있습니다. " +
+        foot.text = "버전 0.6 · 소리는 방송사 인터넷 실시간 방송으로 나옵니다. 지역 민영방송은 인터넷 재생 시 서울 본방송으로 나올 수 있습니다. " +
             "'주파수만' 표시된 방송은 차량 라디오에서 그 주파수로 맞춰 들으세요."
         root.addView(foot, lp(top = 16))
 
