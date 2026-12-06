@@ -8,7 +8,7 @@ import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 
 /** 편성표의 프로그램 하나. 시각은 자정부터의 분. */
-data class Prog(val start: Int, val end: Int, val title: String)
+data class Prog(val start: Int, val end: Int, val title: String, val feed: String? = null)
 
 /**
  * 방송사 편성표를 받아 온다(오늘 하루치, 서울 본방송 기준).
@@ -127,7 +127,10 @@ object Schedule {
             if (title.isEmpty()) continue
             val start = hhmm(o.optString("StartTime"))
             val run = o.optString("RunningTime").toIntOrNull() ?: 0
-            out.add(Prog(start, (start + run) % 1440, title))
+            val feed = if (o.optString("PodCastURL").isNotBlank() && o.optString("BroadCastID").isNotBlank()) {
+                "https://minicast.imbc.com/PodCast/pod.aspx?code=" + o.optString("BroadCastID")
+            } else null
+            out.add(Prog(start, (start + run) % 1440, title, feed))
         }
         return out.distinctBy { it.start }
     }
@@ -142,7 +145,9 @@ object Schedule {
             val o = arr.getJSONObject(i)
             val title = o.optString("title").trim()
             if (title.isEmpty()) continue
-            out.add(Prog(hhmm(o.optString("start_time")), hhmm(o.optString("end_time")), title))
+            val pid = o.optString("programId").substringAfter('_', "")
+            val feed = if (pid.isNotBlank()) "https://wizard2.sbs.co.kr/w3/podcast/$pid.xml" else null
+            out.add(Prog(hhmm(o.optString("start_time")), hhmm(o.optString("end_time")), title, feed))
         }
         return out.distinctBy { it.start }
     }

@@ -68,7 +68,7 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
             // 주소 유효 시간이 지나 끊기면 주소를 새로 받아 한 번 다시 시도한다
             override fun onPlayerError(error: PlaybackException) {
                 val id = player.currentMediaItem?.mediaId ?: return
-                if (retried) return
+                if (retried || id.startsWith(POD_PREFIX)) return
                 retried = true
                 io.execute {
                     val item = resolveItem(id) ?: return@execute
@@ -192,6 +192,25 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
 
     /** 방송 주소를 받아 재생할 수 있는 항목으로 만든다. 네트워크 호출이 있어 io 스레드에서만 부른다. */
     private fun resolveItem(mediaId: String): MediaItem? {
+        if (mediaId.startsWith(POD_PREFIX)) {
+            val p = mediaId.split("\n")
+            if (p.size < 4) return null
+            val line = p[3] + " · 다시듣기"
+            return MediaItem.Builder()
+                .setMediaId(mediaId)
+                .setUri(p[1])
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(p[2])
+                        .setArtist(line)
+                        .setSubtitle(line)
+                        .setIsBrowsable(false)
+                        .setIsPlayable(true)
+                        .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                        .build()
+                )
+                .build()
+        }
         val ch = Catalog.channels[mediaId] ?: return null
         val url = StreamResolver.resolve(ch) ?: return null
         Schedule.load(ch.key) // 지금 방송 중인 프로그램 이름을 함께 보여 주기 위해
@@ -253,5 +272,6 @@ class RadioService : MediaLibraryService(), RadioState.Listener {
 
     companion object {
         const val ROOT_ID = "root"
+        const val POD_PREFIX = "pod\n" // 다시듣기 항목 표시: pod, 주소, 회차 제목, 프로그램 이름을 줄바꿈으로 이음
     }
 }

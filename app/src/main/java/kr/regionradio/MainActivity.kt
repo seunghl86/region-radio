@@ -41,6 +41,7 @@ class MainActivity : Activity(), RadioState.Listener {
     private lateinit var listBox: LinearLayout
     private lateinit var spinner: Spinner
     private lateinit var stopButton: Button
+    private lateinit var seekRow: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -147,9 +148,30 @@ class MainActivity : Activity(), RadioState.Listener {
 
         stopButton = Button(this)
         stopButton.isAllCaps = false
-        stopButton.text = "재생 멈춤"
-        stopButton.setOnClickListener { controller?.pause() }
+        stopButton.text = "멈춤"
+        stopButton.setOnClickListener {
+            val c = controller
+            if (c != null) {
+                if (c.isPlaying) c.pause() else c.play()
+            }
+        }
         root.addView(stopButton, lp(top = 4))
+
+        // 다시듣기 중에만 보이는 건너뛰기 단추
+        seekRow = LinearLayout(this)
+        seekRow.orientation = LinearLayout.HORIZONTAL
+        for (step in listOf(-30, 30)) {
+            val sb = Button(this)
+            sb.isAllCaps = false
+            sb.text = if (step < 0) "30초 뒤로" else "30초 앞으로"
+            sb.setOnClickListener {
+                val c = controller
+                if (c != null) c.seekTo(maxOf(0L, c.currentPosition + step * 1000L))
+            }
+            seekRow.addView(sb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        seekRow.visibility = View.GONE
+        root.addView(seekRow, lp(top = 4))
 
         val boostLabel = TextView(this)
         boostLabel.textSize = 14f
@@ -186,7 +208,7 @@ class MainActivity : Activity(), RadioState.Listener {
 
         val foot = TextView(this)
         foot.textSize = 12f
-        foot.text = "버전 0.4 · 소리는 방송사 인터넷 실시간 방송으로 나옵니다. 지역 민영방송은 인터넷 재생 시 서울 본방송으로 나올 수 있습니다. " +
+        foot.text = "버전 0.5 · 소리는 방송사 인터넷 실시간 방송으로 나옵니다. 지역 민영방송은 인터넷 재생 시 서울 본방송으로 나올 수 있습니다. " +
             "'주파수만' 표시된 방송은 차량 라디오에서 그 주파수로 맞춰 들으세요."
         root.addView(foot, lp(top = 16))
 
@@ -209,7 +231,12 @@ class MainActivity : Activity(), RadioState.Listener {
         val curId = c?.currentMediaItem?.mediaId
         val curSt = r.stations.firstOrNull { it.ch == curId }
         val curCh = if (curId != null) Catalog.channels[curId] else null
-        if (curCh == null) {
+        val pod = if (curId != null && curId.startsWith(RadioService.POD_PREFIX)) curId.split("\n") else null
+        if (pod != null && pod.size >= 4) {
+            nowText.text = pod[2] + if (c?.isPlaying == true) " · 재생 중" else " · 멈춤"
+            freqText.text = "다시듣기"
+            progText.text = pod[3]
+        } else if (curCh == null) {
             nowText.text = "아래에서 방송을 고르세요"
             freqText.text = "--.-"
             progText.text = ""
@@ -220,7 +247,9 @@ class MainActivity : Activity(), RadioState.Listener {
             val p = Schedule.current(curCh.key)
             progText.text = if (p != null) "지금: " + p.title + " (" + Schedule.hm(p.start) + "~" + Schedule.hm(p.end) + ")" else ""
         }
-        stopButton.visibility = if (curCh != null) View.VISIBLE else View.GONE
+        stopButton.visibility = if (curCh != null || pod != null) View.VISIBLE else View.GONE
+        stopButton.text = if (c?.isPlaying == true) "멈춤" else "재생"
+        seekRow.visibility = if (pod != null) View.VISIBLE else View.GONE
 
         listBox.removeAllViews()
         for (st in r.stations.sortedBy { it.freq }) {
@@ -306,15 +335,60 @@ class MainActivity : Activity(), RadioState.Listener {
         }
         val now = Schedule.nowMinutes()
         val items = list.map {
-            (if (Schedule.inRange(it, now)) "▶ " else "     ") + Schedule.hm(it.start) + "  " + it.title
+            (if (Schedule.inRange(it, now)) "▶ " else "     ") + Schedule.hm(it.start) + "  " + it.title +
+                (if (it.feed != null) "  [다시듣기]" else "")
         }.toTypedArray()
         var title = ch.name + " 오늘 편성표"
         if (RadioState.region.id != "seoul") title += " (서울 본방송 기준)"
         AlertDialog.Builder(this)
             .setTitle(title)
-            .setItems(items, null)
+            .setItems(items) { _, which ->
+                val p = list[which]
+                if (p.feed == null) {
+                    Toast.makeText(this, "이 프로그램은 다시듣기 자료가 없습니다.", Toast.LENGTH_SHORT).show()
+                } else {
+                    showEpisodes(p.title, p.feed)
+                }
+            }
             .setPositiveButton("닫기", null)
             .show()
+    }
+
+    /** 프로그램의 최근 다시듣기 회차를 보여 주고, 고르면 재생한다 */
+    private fun showEpisodes(program: String, feed: String) {
+        Toast.makeText(this, "다시듣기 목록을 불러오는 중입니다.", Toast.LENGTH_SHORT).show()
+        io.execute {
+            val eps = Podcast.load(feed)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (eps.isEmpty()) {
+                    Toast.makeText(this, "이 프로그램은 다시듣기 자료가 없습니다.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val items = eps.map {
+                    (if (it.date.isNotEmpty()) it.date + "  " else "") + it.title +
+                        (if (it.duration.isNotEmpty()) "  (" + it.duration + ")" else "")
+                }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle(program + " 다시듣기")
+                    .setItems(items) { _, which -> playEpisode(program, eps[which]) }
+                    .setPositiveButton("닫기", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun playEpisode(program: String, ep: Episode) {
+        val c = controller
+        if (c == null) {
+            Toast.makeText(this, "재생 서비스에 연결하는 중입니다. 잠시 뒤 다시 눌러 주세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clean = { t: String -> t.replace("\n", " ") }
+        val id = RadioService.POD_PREFIX + ep.url + "\n" + clean(ep.title) + "\n" + clean(program)
+        c.setMediaItem(MediaItem.Builder().setMediaId(id).build())
+        c.prepare()
+        c.play()
     }
 
     private fun play(ch: Channel) {
